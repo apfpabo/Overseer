@@ -30,7 +30,7 @@ of bombed-out buildings. Red arrows at the screen edge point to enemies you can'
 and heavy tanks (152mm, thick armor). Their aim wobbles and they take a moment to react.
 
 **Armor and ricochets**: front armor takes 0.6x damage, sides 1x, rear 1.6x. Shells
-that strike a plate at a flat angle can glance off ("RICOCHET!"): angle your front
+that strike a plate at a flat angle can glance off ("RICOCHET"; repeated hits stack, e.g. "SIDE HIT x3"): angle your front
 toward the enemy and go for their sides and rear. Small rounds bounce more, heavy shells rarely.
 
 **Repairs**: repair kits (green crates) appear on the map and are dropped by destroyed
@@ -49,8 +49,12 @@ suspension, and get shoved back by recoil.
 
 ## Sound
 
-Retro 8-bit sound effects are synthesized in code at startup (`scripts/sfx.gd`):
-cannons, explosions, hits, ricochets, crumbling walls, engine, fire, pickups and jingles.
+Sound effects are synthesized in code (`scripts/sfx.gd`), layered like real recordings:
+a sharp crack, a deep thump and a rumbling tail with a desert echo for the guns; clanks,
+ricochet whines, crunching concrete, dirt impacts, a diesel engine, crackling fire and
+radio beeps. They are generated on the first run (a second or two) and saved to the
+user folder, so later starts are instant. A light reverb and limiter sit on the mix, and
+distant sounds are muffled. Press M to mute. Bass-heavy: best on headphones or speakers.
 
 ## Look
 

@@ -43,6 +43,7 @@ var _message_label: Label
 
 func _ready() -> void:
 	randomize()
+	Engine.time_scale = 1.0  # in case a restart happened mid hit-stop
 	Sfx.build_all()
 	_setup_input()
 	_build_world()
@@ -59,6 +60,10 @@ func _on_turret_chosen(w: Weapon) -> void:
 	player.controls_enabled = true
 	_started = true
 	_start_wave()
+
+
+func _exit_tree() -> void:
+	Sfx.release()
 
 
 func _process(delta: float) -> void:

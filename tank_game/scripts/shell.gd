@@ -3,7 +3,8 @@ extends Area3D
 ## A tank shell. Flies straight, damages the first tank or crate it hits,
 ## and disappears on walls.
 
-const LIFETIME: float = 2.5
+## How far a shell flies before it comes down in the sand (meters).
+const RANGE: float = 22.0
 
 var team: String = "player"
 var damage: int = 1
@@ -14,6 +15,7 @@ var splash_damage: int = 0
 var size: float = 1.0
 var velocity: Vector3 = Vector3.ZERO
 var _age: float = 0.0
+var _speed: float = 16.0
 var _done: bool = false
 var _ricocheted: bool = false
 var _ignore: Node = null  # the tank it just bounced off
@@ -60,13 +62,26 @@ func _ready() -> void:
 	FX.glow(self, Vector3(0.0, 0.06 - Tank.MUZZLE_HEIGHT, 0.0), color, 0.9, 0.35)
 	rotation.y = Tank.yaw_of(velocity)
 	scale = Vector3.ONE * size
+	_speed = velocity.length()
 
 
 func _physics_process(delta: float) -> void:
 	position += velocity * delta
 	_age += delta
-	if _age > LIFETIME:
+	if _age > _flight_time():
+		# Missed everything: it comes down and slams into the sand.
+		_done = true
+		var world: Node3D = get_parent() as Node3D
+		FX.ground_impact(world, global_position, size)
+		Sfx.play(world, "impact_ground", global_position, -4.0 + 3.0 * (size - 1.0), 1.0 / sqrt(size))
+		if splash_radius > 0.0:
+			FX.explosion(world, global_position, splash_radius * 0.35)
+			Damage.splash(world, global_position, splash_radius, splash_damage, splash_damage, null, team)
 		queue_free()
+
+
+func _flight_time() -> float:
+	return RANGE * (0.85 if size > 1.2 or size < 0.8 else 1.0) / maxf(_speed, 0.1)
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -85,12 +100,15 @@ func _on_body_entered(body: Node3D) -> void:
 			if hit["ricochet"] and not _ricocheted:
 				_bounce(tank, hit["normal"])
 				return
+			if team == "player" and size >= 0.8:
+				# A split-second freeze sells the impact (longer for a kill).
+				FX.hitstop(get_tree(), 0.09 if tank.is_wreck else 0.045)
 			if team == "player":
 				var zone: String = hit["zone"]
 				if zone == "rear":
-					FX.popup(get_parent(), global_position, "REAR HIT!", Color(1.0, 0.55, 0.3))
+					FX.popup(get_parent(), tank.global_position, "REAR HIT", Color(1.0, 0.55, 0.3), tank.get_instance_id())
 				elif zone == "side":
-					FX.popup(get_parent(), global_position, "SIDE HIT", Color(1.0, 0.85, 0.5))
+					FX.popup(get_parent(), tank.global_position, "SIDE HIT", Color(1.0, 0.85, 0.5), tank.get_instance_id())
 	elif body is Block:
 		var block: Block = body
 		match block.kind:
@@ -127,10 +145,10 @@ func _bounce(tank: Tank, normal: Vector3) -> void:
 	FX.ricochet(world, global_position, normal)
 	Sfx.play(world, "ricochet", global_position, -2.0, 1.0 / sqrt(size))
 	if team == "player" or tank.team == "player":
-		FX.popup(world, global_position, "RICOCHET!", Color(0.75, 0.85, 1.0))
+		FX.popup(world, tank.global_position, "RICOCHET", Color(0.75, 0.85, 1.0), tank.get_instance_id())
 	velocity = velocity.bounce(normal) * 0.6
 	velocity.y = 0.0
 	damage = maxi(damage / 2, 1)
 	rotation.y = Tank.yaw_of(velocity)
 	position += normal * 0.25
-	_age = maxf(_age, LIFETIME - 0.6)  # a bounced shell doesn't fly far
+	_age = maxf(_age, _flight_time() - 0.35)  # a bounced shell doesn't fly far

@@ -12,6 +12,7 @@ const EDGE_MARGIN: float = 2.0  # how far past the map edge the view may show
 static var _current: FollowCamera = null
 
 var _shake: float = 0.0
+var _kick: Vector3 = Vector3.ZERO
 var target: Node3D = null:
 	set(value):
 		target = value
@@ -27,6 +28,12 @@ static func shake(amount: float) -> void:
 		_current._shake = minf(_current._shake + amount, 1.2)
 
 
+## Jolts the view in a direction (recoil), springing back quickly.
+static func kick(offset: Vector3) -> void:
+	if _current != null and is_instance_valid(_current):
+		_current._kick += Vector3(offset.x, 0.0, offset.z)
+
+
 func _ready() -> void:
 	_current = self
 	fov = VIEW_FOV
@@ -38,6 +45,7 @@ func _process(delta: float) -> void:
 	if target != null and is_instance_valid(target):
 		_focus = _focus.lerp(target.global_position, 1.0 - exp(-FOLLOW_SPEED * delta))
 	_shake = move_toward(_shake, 0.0, delta * 2.5)
+	_kick = _kick.lerp(Vector3.ZERO, 1.0 - exp(-14.0 * delta))
 	_place()
 
 
@@ -56,6 +64,6 @@ func _place() -> void:
 	var px: float = ground_pixel_size()
 	# Shake: random jolt that fades out (squared, so small shakes stay subtle).
 	var jolt: float = _shake * _shake * 0.6
-	x += randf_range(-jolt, jolt)
-	z += randf_range(-jolt, jolt)
+	x += randf_range(-jolt, jolt) + _kick.x
+	z += randf_range(-jolt, jolt) + _kick.z
 	global_position = Vector3(snappedf(x, px), HEIGHT, snappedf(z, px))

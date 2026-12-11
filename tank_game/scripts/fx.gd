@@ -230,6 +230,9 @@ static func muzzle_blast(parent: Node, muzzle: Vector3, dir: Vector3, scale: flo
 		"vmin": 1.5, "vmax": 4.0, "damping": 3.5, "gravity": WIND, "smin": 0.4, "smax": 0.8, "size": 1.0,
 		"colors": [Color(SAND, 0.5), Color(SAND, 0.0)] as Array[Color], "grow": _curve(0.6, 0.0, 2.0)})
 	_flash_shape(parent, muzzle, dir, k)
+	if k >= 0.9:
+		# The muzzle blast flattens the sand in a ring under the gun.
+		shockwave(parent, ground + dir * 0.4, 1.4 * k, Color(1.0, 0.9, 0.7, 0.4))
 	light_flash(parent, muzzle + Vector3.UP * 0.4, Color(1.0, 0.75, 0.45), 3.0 * k, 5.0 * k, 0.1)
 	FollowCamera.shake(shake_amount)
 
@@ -414,9 +417,21 @@ static func ricochet(parent: Node, at: Vector3, normal: Vector3) -> void:
 	FollowCamera.shake(0.06)
 
 
-## A short text that pops up over the battlefield and floats away.
-static func popup(parent: Node, at: Vector3, text: String, color: Color) -> void:
-	var label := Label3D.new()
+## A short text that pops up over a tank and floats away. Repeated hits of
+## the same kind on the same tank stack into one label: "REAR HIT x3".
+static func popup(parent: Node, at: Vector3, text: String, color: Color, key: int = 0) -> void:
+	var id: String = "%d|%s" % [key, text]
+	var entry: Dictionary = _popups.get(id, {})
+	var label: Label3D = entry.get("label") as Label3D if not entry.is_empty() else null
+	if label != null and is_instance_valid(label):
+		entry["count"] = int(entry["count"]) + 1
+		label.text = "%s x%d" % [text, entry["count"]]
+		label.modulate = Color(color, 1.0)
+		label.outline_modulate = Color(0.0, 0.0, 0.0, 1.0)
+		label.position = at + Vector3(0.0, 1.5, _popup_row(text))
+		_animate_popup(label, id, true)
+		return
+	label = Label3D.new()
 	label.text = text
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -427,10 +442,75 @@ static func popup(parent: Node, at: Vector3, text: String, color: Color) -> void
 	label.modulate = color
 	label.outline_modulate = Color(0.0, 0.0, 0.0, 1.0)
 	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	label.position = at + Vector3(0.0, 1.5, -0.4)
+	label.position = at + Vector3(0.0, 1.5, _popup_row(text))
 	parent.add_child(label)
-	var tween := label.create_tween().set_parallel(true)
-	tween.tween_property(label, "position:z", label.position.z - 0.9, 0.9).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_delay(0.4)
-	tween.tween_property(label, "outline_modulate:a", 0.0, 0.9).set_delay(0.4)
-	tween.chain().tween_callback(label.queue_free)
+	_popups[id] = {"label": label, "count": 1}
+	_animate_popup(label, id, false)
+
+
+static var _popups: Dictionary = {}
+
+
+## Different labels over one tank sit on different rows so they don't overlap.
+static func _popup_row(text: String) -> float:
+	match text:
+		"RICOCHET":
+			return -1.05
+		"SIDE HIT":
+			return -0.8
+	return -0.55
+
+
+static func _animate_popup(label: Label3D, id: String, bump: bool) -> void:
+	if label.has_meta("tween"):
+		var old: Tween = label.get_meta("tween")
+		if old != null and old.is_valid():
+			old.kill()
+	# Pop in (bigger for each stacked hit), float up a little, then fade out.
+	label.scale = Vector3.ONE * (1.6 if bump else 1.3)
+	var tween := label.create_tween()
+	label.set_meta("tween", tween)
+	tween.tween_property(label, "scale", Vector3.ONE, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tween.parallel().tween_property(label, "position:z", label.position.z - 0.5, 1.0).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.6)
+	tween.tween_property(label, "modulate:a", 0.0, 0.4)
+	tween.parallel().tween_property(label, "outline_modulate:a", 0.0, 0.4)
+	tween.tween_callback(func() -> void:
+		_popups.erase(id)
+		label.queue_free())
+
+
+## A shell that missed everything slamming into the sand: a geyser of dirt,
+## a dust cloud, a small shockwave and a scorch mark.
+static func ground_impact(parent: Node, at: Vector3, size: float) -> void:
+	var k: float = size
+	var ground := Vector3(at.x, 0.05, at.z)
+	emitter(parent, ground, {"amount": int(16 * k) + 4, "life": 0.9, "dir": Vector3.UP, "spread": 35.0,
+		"vmin": 3.0 * k, "vmax": 7.0 * k, "gravity": Vector3(0.0, -20.0, 0.0), "kind": "solid",
+		"mesh": _chunk_mesh(0.1 * k), "smin": 0.6, "smax": 1.5, "colors": [SAND.darkened(0.25), SAND.darkened(0.1)] as Array[Color],
+		"random": 1.0})
+	emitter(parent, ground, {"amount": int(10 * k) + 4, "life": 1.6, "dir": Vector3.UP, "spread": 40.0,
+		"vmin": 1.5 * k, "vmax": 4.0 * k, "damping": 3.0, "gravity": WIND, "smin": 0.5 * k, "smax": 1.0 * k,
+		"size": 1.0, "grow": _curve(0.5, 0.0, 2.2),
+		"colors": [Color(SAND, 0.75), Color(SAND.darkened(0.1), 0.4), Color(SAND, 0.0)] as Array[Color]})
+	if k >= 0.8:
+		shockwave(parent, ground, 1.8 * k, Color(1.0, 0.92, 0.75, 0.45))
+		light_flash(parent, ground, Color(1.0, 0.75, 0.4), 3.0 * k, 3.0 * k, 0.12)
+	Smoke.scorch(parent, ground, 0.35 * k)
+	FollowCamera.shake(0.1 * k)
+
+
+## Freezes the action for a split second (a "hit stop"), which makes big hits
+## feel heavy. Overlapping calls keep the longest one.
+static func hitstop(tree: SceneTree, seconds: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	if until <= _hitstop_until:
+		return
+	_hitstop_until = until
+	Engine.time_scale = 0.05
+	tree.create_timer(seconds, true, false, true).timeout.connect(func() -> void:
+		if Time.get_ticks_msec() >= _hitstop_until - 5:
+			Engine.time_scale = 1.0)
+
+
+static var _hitstop_until: int = 0

@@ -239,6 +239,8 @@ func fire() -> void:
 	Sfx.play(get_parent(), weapon.sound, shell.position, 0.0 if team == "player" else -3.0)
 	# Recoil: shove the tank back and rock the body away from the gun.
 	_push -= dir * weapon.recoil_push
+	if team == "player":
+		FollowCamera.kick(-dir * weapon.shake * 1.4)
 	var local: Vector3 = global_basis.inverse() * dir
 	_sway_vel += Vector2(-local.z, local.x) * weapon.recoil_push * 0.6
 
@@ -294,9 +296,15 @@ func take_hit(amount: int, shell_velocity: Vector3, hit_pos: Vector3, shell_size
 	# Ricochet: the flatter the angle against the plate, the likelier a bounce.
 	var incidence_deg: float = rad_to_deg(acos(clampf(incoming.dot(plate), -1.0, 1.0)))
 	var limit: float = float(RICOCHET_ANGLE.get(zone, 90.0)) + (shell_size - 1.0) * 15.0
+	# The impact shoves the tank and rocks it on its suspension.
+	var kick: float = 0.5 * shell_size * shell_size
+	var local_travel: Vector3 = -incoming
 	if zone != "rear" and randf() < smoothstep(limit - 6.0, limit + 6.0, incidence_deg):
 		result["ricochet"] = true
+		_sway_vel += Vector2(local_travel.z, -local_travel.x) * kick * 0.4
 		return result
+	_push += travel.normalized() * kick * 2.2
+	_sway_vel += Vector2(local_travel.z, -local_travel.x) * kick * 1.6
 	# Damage through the plate; fractions become a chance of one more point.
 	var raw: float = float(amount) * float(ZONE_DAMAGE[zone])
 	var dealt: int = int(raw) + (1 if randf() < raw - floorf(raw) else 0)

@@ -121,16 +121,19 @@ func _destroy(from: Vector3) -> void:
 	NavGrid.refresh_area(global_position, maxf(size.x, size.z) * 0.6)
 	match kind:
 		Kind.CRATE:
+			Sfx.play(world, "hit_wood", center, 0.0, 0.8)
 			FX.debris(world, center, color.darkened(0.2), 16, 7.0, 0.18)
 			FX.dust_cloud(world, center, Color(0.6, 0.52, 0.4), 10, 1.0)
 			_scatter(world, Vector3(0.5, 0.04, 0.1), color.darkened(0.35), 5, 0.7)
 		Kind.CONCRETE:
+			Sfx.play(world, "crumble", center, 0.0)
 			FX.debris(world, center, color, 22, 8.0, 0.22)
 			FX.dust_cloud(world, center, Color(0.66, 0.62, 0.56), 18, 1.6)
 			FX.dust_cloud(world, global_position, FX.SAND, 10, 1.3)
 			FollowCamera.shake(0.3)
 			_leave_rubble(world)
 		Kind.METAL:
+			Sfx.play(world, "hit_metal", center, 0.0, 0.7)
 			FX.impact(world, center, "metal")
 			FX.smoke_puffs(world, center, 10, Color(0.15, 0.14, 0.13), 2.5, 1.6)
 			# A flattened, blackened shell stays behind.
@@ -138,9 +141,11 @@ func _destroy(from: Vector3) -> void:
 			Shapes.box(world, Vector3(size.x * 0.95, 0.25, size.z * 0.9), Vector3(global_position.x, 0.12, global_position.z),
 				shell_mat, Vector3(0.0, rotation.y, randf_range(-0.1, 0.1)))
 		Kind.EXPLOSIVE:
+			Sfx.play(world, "explosion", center, 0.0)
 			FX.explosion(world, center, 0.9)
 			Damage.splash(world, center, 2.6, 2, 3, self)
 		Kind.SANDBAG:
+			Sfx.play(world, "hit_sand", center, 0.0, 0.8)
 			FX.debris(world, center, Color(0.55, 0.48, 0.34), 14, 6.0, 0.2)
 			FX.dust_cloud(world, center, FX.SAND, 16, 1.4)
 			_scatter(world, Vector3(0.45, 0.12, 0.3), Color(0.5, 0.44, 0.31), 7, maxf(size.x, size.z) * 0.5)
@@ -152,6 +157,7 @@ func _destroy(from: Vector3) -> void:
 
 ## Palms and poles: tip the model over, away from the hit, and leave it lying.
 func _topple(world: Node3D, from: Vector3) -> void:
+	Sfx.play(world, "crumble", global_position, -6.0, 1.3)
 	FX.dust_cloud(world, global_position, FX.SAND, 8, 1.0)
 	if topple_node == null:
 		queue_free()
