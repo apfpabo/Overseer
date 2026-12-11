@@ -1,9 +1,11 @@
 class_name EnemyTank
 extends Tank
 ## A computer-controlled tank. Drives toward the player, keeps some distance,
-## and fires when it has a clear shot.
+## and fires when it has a clear shot. Its aim is deliberately imperfect: the
+## turret wobbles, it waits a moment after spotting you before firing, and
+## autocannon tanks fire in short bursts.
 
-const PREFERRED_DISTANCE: float = 8.0
+const PREFERRED_DISTANCE: float = 10.0
 const FIRE_RANGE: float = 20.0
 const WALL_MASK: int = 1 | 8  # walls and wrecks block sight
 
@@ -16,11 +18,22 @@ var _think_left: float = 0.0
 var _path := PackedVector3Array()
 var _path_index: int = 0
 var _repath_left: float = 0.0
+## Seconds an enemy waits after spotting the player before it may fire.
+var reaction_time: float = 0.8
+## How far its aim wanders (radians).
+var aim_wobble: float = 0.13
+## Shots per burst before pausing (autocannons); 0 = no bursts.
+var burst_size: int = 0
+var _seen_for: float = 0.0
+var _wobble_phase: float = 0.0
+var _burst_count: int = 0
+var _burst_pause: float = 0.0
 
 
 func _ready() -> void:
 	super()
 	_strafe_sign = 1.0 if randf() < 0.5 else -1.0
+	_wobble_phase = randf() * TAU
 	var bar := HealthBar.new()
 	bar.tank = self
 	add_child(bar)
@@ -74,12 +87,23 @@ func _physics_process(delta: float) -> void:
 		else:
 			_stuck_time = 0.0
 
-	# Turret: aim at the player, fire when lined up and the shot is clear.
-	var target_yaw: float = yaw_of(toward)
+	# Turret: aim at the player (with a wandering error), and fire when lined
+	# up, the shot is clear, and it has had time to react.
+	_seen_for = _seen_for + delta if sees_target else 0.0
+	_wobble_phase += delta
+	var wobble: float = (sin(_wobble_phase * 1.3) + 0.5 * sin(_wobble_phase * 3.1)) * aim_wobble
+	var target_yaw: float = yaw_of(toward) + wobble
 	aim_turret_toward(target_yaw, delta)
 	var aim_error: float = absf(wrapf(target_yaw - turret_yaw, -PI, PI))
-	if sees_target and aim_error < 0.12 and distance < FIRE_RANGE:
-		fire()
+	_burst_pause -= delta
+	if sees_target and _seen_for > reaction_time and aim_error < 0.1 and distance < FIRE_RANGE and _burst_pause <= 0.0:
+		if can_fire():
+			fire()
+			if burst_size > 0:
+				_burst_count += 1
+				if _burst_count >= burst_size:
+					_burst_count = 0
+					_burst_pause = randf_range(1.4, 2.2)
 
 
 ## Direction to drive to reach `goal` around obstacles, using the nav grid.

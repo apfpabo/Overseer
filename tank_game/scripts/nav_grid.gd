@@ -39,6 +39,19 @@ static func all_connected() -> bool:
 	return true
 
 
+## A random spot tanks can drive to (for placing repair kits). Returns
+## Vector3.INF if the grid isn't ready.
+static func random_open_point() -> Vector3:
+	if current == null or not current._ready_to_use:
+		return Vector3.INF
+	var g: NavGrid = current
+	for attempt: int in 200:
+		var cell := Vector2i(randi_range(2, g._grid.region.size.x - 3), randi_range(2, g._grid.region.size.y - 3))
+		if not g._grid.is_point_solid(cell):
+			return g._center_of(cell)
+	return Vector3.INF
+
+
 ## Re-checks the cells around a position (call after the map changed there).
 static func refresh_area(at: Vector3, radius: float) -> void:
 	if current == null or not current._ready_to_use:

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Weapon" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "105mm Cannon"
+description = "All-rounder. Solid damage, steady rate of fire."
+damage = 5
+cooldown = 0.75
+shell_speed = 16.0
+spread = 0.0
+splash_radius = 0.0
+splash_damage = 0
+recoil_push = 0.7
+shake = 0.18
+sound = "cannon"
+turret_turn_speed = 5.0
+turret_scale = 1.0
+barrel_length = 1.02
+barrel_radius = 0.05
+shell_scale = 1.0

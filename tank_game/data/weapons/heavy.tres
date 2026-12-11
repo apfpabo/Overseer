@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Weapon" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "152mm Heavy Gun"
+description = "Huge shells that blast everything nearby. Slow to reload and to turn."
+damage = 12
+cooldown = 1.9
+shell_speed = 12.5
+spread = 0.0
+splash_radius = 1.9
+splash_damage = 5
+recoil_push = 1.8
+shake = 0.45
+sound = "cannon_heavy"
+turret_turn_speed = 2.6
+turret_scale = 1.15
+barrel_length = 1.3
+barrel_radius = 0.075
+shell_scale = 1.6

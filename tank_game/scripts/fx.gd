@@ -207,20 +207,21 @@ static func _spark_mesh(length: float) -> BoxMesh:
 
 ## Cannon firing: flash out of the barrel, side blasts from the muzzle brake,
 ## a burst of gun smoke, and sand blown up from the ground below.
-static func muzzle_blast(parent: Node, muzzle: Vector3, dir: Vector3) -> void:
+static func muzzle_blast(parent: Node, muzzle: Vector3, dir: Vector3, scale: float = 1.0, shake_amount: float = 0.18) -> void:
+	var k: float = scale
 	var side := dir.cross(Vector3.UP).normalized()
 	var fire_colors: Array[Color] = [Color(1.0, 0.95, 0.75, 0.9), Color(1.0, 0.6, 0.2, 0.6), Color(0.8, 0.25, 0.05, 0.0)]
 	# Flash: a tight cone of flame thrown forward out of the barrel.
-	emitter(parent, muzzle, {"amount": 12, "life": 0.09, "dir": dir, "spread": 8.0, "vmin": 8.0, "vmax": 18.0,
-		"damping": 80.0, "smin": 0.25, "smax": 0.55, "size": 0.8, "kind": "add", "colors": fire_colors,
+	emitter(parent, muzzle, {"amount": 12, "life": 0.09, "dir": dir, "spread": 8.0, "vmin": 8.0 * k, "vmax": 18.0 * k,
+		"damping": 80.0, "smin": 0.25 * k, "smax": 0.55 * k, "size": 0.8, "kind": "add", "colors": fire_colors,
 		"grow": _curve(1.0, 0.0, 0.3)})
 	# Side jets from the muzzle brake.
 	for s: float in [-1.0, 1.0]:
 		emitter(parent, muzzle, {"amount": 5, "life": 0.08, "dir": side * s + dir * 0.25, "spread": 8.0, "vmin": 5.0,
 			"vmax": 10.0, "damping": 60.0, "smin": 0.2, "smax": 0.4, "size": 0.7, "kind": "add", "colors": fire_colors})
 	# Gun smoke: a ring of grey-brown smoke pushed forward, then hanging in the air.
-	emitter(parent, muzzle + dir * 0.3, {"amount": 14, "life": 1.6, "dir": dir, "spread": 50.0, "vmin": 1.0, "vmax": 5.0,
-		"damping": 5.0, "gravity": WIND + Vector3.UP * 0.3, "smin": 0.35, "smax": 0.7, "size": 1.0,
+	emitter(parent, muzzle + dir * 0.3, {"amount": int(14 * clampf(k, 0.4, 1.5)), "life": 1.6 * clampf(k, 0.5, 1.4), "dir": dir, "spread": 50.0, "vmin": 1.0, "vmax": 5.0 * k,
+		"damping": 5.0, "gravity": WIND + Vector3.UP * 0.3, "smin": 0.35 * k, "smax": 0.7 * k, "size": 1.0,
 		"colors": [Color(0.55, 0.5, 0.44, 0.55), Color(0.5, 0.47, 0.43, 0.3), Color(0.45, 0.43, 0.4, 0.0)] as Array[Color],
 		"grow": _curve(0.5, 0.0, 2.4)})
 	# Sand blown off the ground by the blast.
@@ -228,14 +229,14 @@ static func muzzle_blast(parent: Node, muzzle: Vector3, dir: Vector3) -> void:
 	emitter(parent, ground, {"amount": 14, "life": 1.1, "dir": Vector3(dir.x, 0.1, dir.z), "spread": 75.0,
 		"vmin": 1.5, "vmax": 4.0, "damping": 3.5, "gravity": WIND, "smin": 0.4, "smax": 0.8, "size": 1.0,
 		"colors": [Color(SAND, 0.5), Color(SAND, 0.0)] as Array[Color], "grow": _curve(0.6, 0.0, 2.0)})
-	_flash_shape(parent, muzzle, dir)
-	light_flash(parent, muzzle + Vector3.UP * 0.4, Color(1.0, 0.75, 0.45), 3.0, 5.0, 0.1)
-	FollowCamera.shake(0.18)
+	_flash_shape(parent, muzzle, dir, k)
+	light_flash(parent, muzzle + Vector3.UP * 0.4, Color(1.0, 0.75, 0.45), 3.0 * k, 5.0 * k, 0.1)
+	FollowCamera.shake(shake_amount)
 
 
 ## The muzzle flame itself: a bright spike forward, two side jets and a hot
 ## core, shown for a split second.
-static func _flash_shape(parent: Node, muzzle: Vector3, dir: Vector3) -> void:
+static func _flash_shape(parent: Node, muzzle: Vector3, dir: Vector3, k: float = 1.0) -> void:
 	var node := Node3D.new()
 	node.position = muzzle
 	parent.add_child(node)
@@ -254,16 +255,31 @@ static func _flash_shape(parent: Node, muzzle: Vector3, dir: Vector3) -> void:
 	Shapes.cylinder(node, 0.22, 0.22, 0.1, Vector3(0.0, 0.0, -0.1), core, Vector3.ZERO, 10)
 	for child: Node in node.get_children():
 		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.scale = Vector3(0.6, 1.0, 0.6)
+	node.scale = Vector3(0.6, 1.0, 0.6) * k
 	var tween := node.create_tween().set_parallel(true)
-	tween.tween_property(node, "scale", Vector3(1.2, 1.0, 1.25), 0.07)
+	tween.tween_property(node, "scale", Vector3(1.2, 1.0, 1.25) * k, 0.07)
 	tween.tween_property(hot, "albedo_color:a", 0.0, 0.08)
 	tween.tween_property(core, "albedo_color:a", 0.0, 0.07)
 	tween.chain().tween_callback(node.queue_free)
 
 
+## Autocannon round hitting something: a quick spark or puff, no fireball.
+static func _small_impact(parent: Node, at: Vector3, kind: String) -> void:
+	if kind == "armor" or kind == "metal":
+		emitter(parent, at, {"amount": 8, "life": 0.25, "spread": 180.0, "vmin": 3.0, "vmax": 7.0,
+			"gravity": Vector3(0.0, -18.0, 0.0), "kind": "spark", "mesh": _spark_mesh(0.18), "align": true,
+			"colors": [Color(1.0, 0.95, 0.7, 1.0), Color(1.0, 0.5, 0.15, 0.0)] as Array[Color]})
+	else:
+		dust_cloud(parent, at, SAND if kind == "sand" else Color(0.6, 0.57, 0.52), 4, 0.5)
+	light_flash(parent, at, Color(1.0, 0.75, 0.4), 1.5, 2.0, 0.06)
+	FollowCamera.shake(0.02)
+
+
 ## Shell hitting something. `kind`: "armor" (tank), "concrete", "metal", "wood", "sand".
-static func impact(parent: Node, at: Vector3, kind: String) -> void:
+static func impact(parent: Node, at: Vector3, kind: String, scale: float = 1.0) -> void:
+	if scale < 0.8:
+		_small_impact(parent, at, kind)
+		return
 	var spark_colors: Array[Color] = [Color(1.0, 0.95, 0.7, 1.0), Color(1.0, 0.6, 0.2, 1.0), Color(0.8, 0.25, 0.05, 0.0)]
 	# Small fireball.
 	emitter(parent, at, {"amount": 8, "life": 0.25, "spread": 180.0, "vmin": 0.5, "vmax": 2.5, "damping": 8.0,
@@ -387,3 +403,34 @@ static func damage_smoke(parent: Node3D, at: Vector3) -> CPUParticles3D:
 		"gravity": WIND * 2.0 + Vector3.UP * 0.2, "smin": 0.4, "smax": 0.7, "size": 1.0,
 		"grow": _curve(0.5, 0.0, 2.4),
 		"colors": [Color(0.14, 0.13, 0.12, 0.0), Color(0.16, 0.15, 0.14, 0.28), Color(0.28, 0.27, 0.26, 0.0)] as Array[Color]})
+
+
+## A shell glancing off armor: a bright spray of sparks along the plate.
+static func ricochet(parent: Node, at: Vector3, normal: Vector3) -> void:
+	emitter(parent, at, {"amount": 16, "life": 0.35, "dir": normal, "spread": 70.0, "vmin": 5.0, "vmax": 11.0,
+		"gravity": Vector3(0.0, -16.0, 0.0), "kind": "spark", "mesh": _spark_mesh(0.28), "align": true,
+		"colors": [Color(1.0, 1.0, 0.9, 1.0), Color(1.0, 0.7, 0.3, 1.0), Color(0.7, 0.3, 0.1, 0.0)] as Array[Color]})
+	light_flash(parent, at, Color(1.0, 0.9, 0.7), 2.5, 2.5, 0.08)
+	FollowCamera.shake(0.06)
+
+
+## A short text that pops up over the battlefield and floats away.
+static func popup(parent: Node, at: Vector3, text: String, color: Color) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0012
+	label.font_size = 24
+	label.outline_size = 8
+	label.modulate = color
+	label.outline_modulate = Color(0.0, 0.0, 0.0, 1.0)
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	label.position = at + Vector3(0.0, 1.5, -0.4)
+	parent.add_child(label)
+	var tween := label.create_tween().set_parallel(true)
+	tween.tween_property(label, "position:z", label.position.z - 0.9, 0.9).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_delay(0.4)
+	tween.tween_property(label, "outline_modulate:a", 0.0, 0.9).set_delay(0.4)
+	tween.chain().tween_callback(label.queue_free)

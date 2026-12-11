@@ -7,9 +7,16 @@ const LIFETIME: float = 2.5
 
 var team: String = "player"
 var damage: int = 1
+## Blast around the impact (heavy gun). Hurts enemy tanks and structures.
+var splash_radius: float = 0.0
+var splash_damage: int = 0
+## Size of the tracer and impact effects (1 = standard shell).
+var size: float = 1.0
 var velocity: Vector3 = Vector3.ZERO
 var _age: float = 0.0
 var _done: bool = false
+var _ricocheted: bool = false
+var _ignore: Node = null  # the tank it just bounced off
 
 
 func _ready() -> void:
@@ -52,6 +59,7 @@ func _ready() -> void:
 	# Glow cast on the ground under the tracer (a fake light, see FX.glow).
 	FX.glow(self, Vector3(0.0, 0.06 - Tank.MUZZLE_HEIGHT, 0.0), color, 0.9, 0.35)
 	rotation.y = Tank.yaw_of(velocity)
+	scale = Vector3.ONE * size
 
 
 func _physics_process(delta: float) -> void:
@@ -65,12 +73,24 @@ func _on_body_entered(body: Node3D) -> void:
 	if _done:
 		return
 	var kind: String = "sand"
+	if body == _ignore:
+		return
 	if body is Tank:
 		var tank: Tank = body
 		if tank.team == team:
 			return  # no friendly fire
 		kind = "metal" if tank.is_wreck else "armor"
-		tank.take_damage(damage)
+		if not tank.is_wreck:
+			var hit: Dictionary = tank.take_hit(damage, velocity, global_position, size)
+			if hit["ricochet"] and not _ricocheted:
+				_bounce(tank, hit["normal"])
+				return
+			if team == "player":
+				var zone: String = hit["zone"]
+				if zone == "rear":
+					FX.popup(get_parent(), global_position, "REAR HIT!", Color(1.0, 0.55, 0.3))
+				elif zone == "side":
+					FX.popup(get_parent(), global_position, "SIDE HIT", Color(1.0, 0.85, 0.5))
 	elif body is Block:
 		var block: Block = body
 		match block.kind:
@@ -85,7 +105,32 @@ func _on_body_entered(body: Node3D) -> void:
 		block.take_damage(damage, global_position - velocity.normalized())
 	_done = true
 	var world: Node3D = get_parent() as Node3D
-	FX.impact(world, global_position, kind)
-	# The blast also chips nearby structures (sandbags, walls next to the hit).
-	Damage.splash(world, global_position, 1.1, 0, 1, body)
+	FX.impact(world, global_position, kind, size)
+	Sfx.play(world, "hit_" + ("metal" if kind == "armor" else kind), global_position, -2.0 + 3.0 * (size - 1.0), 1.0 / sqrt(size))
+	if splash_radius > 0.0:
+		# Heavy shell: a real explosion that hurts everything around it.
+		FX.explosion(world, global_position, splash_radius * 0.35)
+		Sfx.play(world, "explosion", global_position, -2.0)
+		Damage.splash(world, global_position, splash_radius, splash_damage, splash_damage, body, team)
+	else:
+		# The blast still chips nearby structures (sandbags, walls next to the hit).
+		Damage.splash(world, global_position, 1.1 * size, 0, 1, body, team)
 	queue_free()
+
+
+## Glances off armor: sparks and a ping, then flies on at a new angle with
+## less speed and damage. It can only bounce once.
+func _bounce(tank: Tank, normal: Vector3) -> void:
+	_ricocheted = true
+	_ignore = tank
+	var world: Node3D = get_parent() as Node3D
+	FX.ricochet(world, global_position, normal)
+	Sfx.play(world, "ricochet", global_position, -2.0, 1.0 / sqrt(size))
+	if team == "player" or tank.team == "player":
+		FX.popup(world, global_position, "RICOCHET!", Color(0.75, 0.85, 1.0))
+	velocity = velocity.bounce(normal) * 0.6
+	velocity.y = 0.0
+	damage = maxi(damage / 2, 1)
+	rotation.y = Tank.yaw_of(velocity)
+	position += normal * 0.25
+	_age = maxf(_age, LIFETIME - 0.6)  # a bounced shell doesn't fly far

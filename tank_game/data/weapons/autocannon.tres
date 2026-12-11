@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Weapon" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "30mm Autocannon"
+description = "Rapid fire, small rounds. Low damage per hit, a little inaccurate, fast turret."
+damage = 1
+cooldown = 0.13
+shell_speed = 24.0
+spread = 0.035
+splash_radius = 0.0
+splash_damage = 0
+recoil_push = 0.12
+shake = 0.05
+sound = "autocannon"
+turret_turn_speed = 8.0
+turret_scale = 0.85
+barrel_length = 0.95
+barrel_radius = 0.028
+shell_scale = 0.55
